@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Quicksand:wght@400;500;600;700&family=Roboto+Mono:wght@400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="base.css">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="overrides.css?v=21">
+  <link rel="stylesheet" href="overrides.css?v=22">
 </head>
 <body>
 <a class="skip-link" href="#paper">Skip to content</a>
@@ -325,46 +325,6 @@
   <h3 class="sub-title">Task success</h3>
   <div class="table-container"><table class="table rw-table"><caption>Overall task success in simulation.</caption><thead><tr><th scope="col">Benchmark</th><th scope="col">Model</th><th scope="col">PipeKV</th><th scope="col">Reference</th></tr></thead><tbody><tr><td>LIBERO</td><td>π<sub>0.5</sub></td><td>96.45%</td><td>97.00% (all-current)</td></tr><tr><td>RoboTwin 2.0</td><td>Fast-WAM</td><td>91.06%</td><td>91.80% (Fast-WAM)</td></tr></tbody></table></div>
   <p class="small-note">Across 2,000 LIBERO episodes, PipeKV scores 95.6% on Spatial, 97.4% on Object, 97.2% on Goal, and 95.6% on Long. Under the Fast-WAM RoboTwin 2.0 protocol, it scores 91.52% on Clean and 90.60% on Random.</p>
-
-  <details class="simulation-demos">
-    <summary>Simulation recordings</summary>
-    <section class="video-library" aria-labelledby="robotwin-videos-heading">
-      <h4 id="robotwin-videos-heading">RoboTwin 2.0 · Fast-WAM + PipeKV</h4>
-      <p class="small-note">Successful rollouts replayed from the Random evaluation.</p>
-      <div class="rollout-grid">
-        <figure class="fig sim-card">
-          <video controls playsinline muted preload="none" src="assets/simulation/robotwin-dual-bottles.mp4" poster="assets/simulation/robotwin-dual-bottles.webp" aria-label="RoboTwin 2.0, pick up two bottles"></video>
-          <figcaption class="fig-caption">Pick up two bottles</figcaption>
-        </figure>
-        <figure class="fig sim-card">
-          <video controls playsinline muted preload="none" src="assets/simulation/robotwin-handover-mic.mp4" poster="assets/simulation/robotwin-handover-mic.webp" aria-label="RoboTwin 2.0, hand over a microphone"></video>
-          <figcaption class="fig-caption">Hand over a microphone</figcaption>
-        </figure>
-      </div>
-    </section>
-    <section class="video-library" aria-labelledby="libero-videos-heading">
-      <h4 id="libero-videos-heading">LIBERO · π<sub>0.5</sub> baseline</h4>
-      <p class="small-note">One successful baseline rollout from each LIBERO suite.</p>
-      <div class="rollout-grid">
-        <figure class="fig sim-card">
-          <video controls playsinline muted preload="none" src="assets/simulation/libero-spatial.mp4" poster="assets/simulation/libero-spatial.webp" aria-label="LIBERO Spatial baseline rollout"></video>
-          <figcaption class="fig-caption">Spatial</figcaption>
-        </figure>
-        <figure class="fig sim-card">
-          <video controls playsinline muted preload="none" src="assets/simulation/libero-object.mp4" poster="assets/simulation/libero-object.webp" aria-label="LIBERO Object baseline rollout"></video>
-          <figcaption class="fig-caption">Object</figcaption>
-        </figure>
-        <figure class="fig sim-card">
-          <video controls playsinline muted preload="none" src="assets/simulation/libero-goal.mp4" poster="assets/simulation/libero-goal.webp" aria-label="LIBERO Goal baseline rollout"></video>
-          <figcaption class="fig-caption">Goal</figcaption>
-        </figure>
-        <figure class="fig sim-card">
-          <video controls playsinline muted preload="none" src="assets/simulation/libero-long.mp4" poster="assets/simulation/libero-long.webp" aria-label="LIBERO Long baseline rollout"></video>
-          <figcaption class="fig-caption">Long</figcaption>
-        </figure>
-      </div>
-    </section>
-  </details>
 
   <h3 class="sub-title" id="ablation">KV conditioning ablation</h3>
   <div class="table-container">

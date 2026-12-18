@@ -184,23 +184,8 @@
 .trial-row video { aspect-ratio: 16 / 9; border: 1px solid var(--method-line); }
 .trial-row .fig-caption > strong { display: block; color: var(--method-ink); }
 
-.simulation-demos {
-  margin-top: 1.5rem;
-  padding: .85rem 1.15rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.simulation-demos summary {
-  color: var(--navy);
-  font: 600 1rem var(--font-title);
-  cursor: pointer;
-}
-.simulation-demos .video-library { margin-top: 1.35rem; }
-.simulation-demos .small-note { margin-top: .35rem; }
-.simulation-demos .rollout-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.simulation-demos .rollout-grid video { aspect-ratio: 4 / 3; }
 @media (max-width: 768px) {
-  .trial-row .rollout-grid, .simulation-demos .rollout-grid {
+  .trial-row .rollout-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .task-overview { grid-template-columns: minmax(0, 1fr); }
