@@ -61,11 +61,27 @@ author:
 
 
 # Reading Files
-# Temporarily publish only the compact homepage. Jekyll applies include first.
+# Keep the compact homepage and PipeKV online, excluding the archived site.
 include:
   - index.html
+  - PipeKV
 exclude:
-  - "*"
+  - .bundle
+  - .github
+  - .gitignore
+  - _pages
+  - assets
+  - docs
+  - files
+  - google_scholar_crawler
+  - images
+  - Gemfile
+  - Gemfile.lock
+  - LICENSE
+  - README.md
+  - run_server.sh
+  - "*.pdf"
+  - vendor
 keep_files:
   - .git
   - .svn

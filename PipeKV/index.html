@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PipeKV: Low-Latency Inference for Flow-Matching Robot Policies via Progressive KV Refresh</title>
+  <meta name="description" content="PipeKV uses progressive KV refresh to overlap observation encoding and action denoising. Read the paper, see the inference timeline, and explore benchmark results and robot demonstrations.">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="citation_title" content="PipeKV: Low-Latency Inference for Flow-Matching Robot Policies via Progressive KV Refresh">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Quicksand:wght@400;500;600;700&family=Roboto+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="overrides.css?v=21">
+</head>
+<body>
+<a class="skip-link" href="#paper">Skip to content</a>
+
+<!-- Hero and carousel adapted from the reference project page. -->
+<section class="hero-stage" id="top">
+  <div class="hero-sticky">
+    <div class="hero-copy" id="hero-copy">
+      <div class="container has-text-centered">
+        <h1 class="hero-title">PipeKV: Low-Latency Inference for Flow-Matching Robot Policies via Progressive KV Refresh</h1>
+        <p class="hero-venue">Manuscript &nbsp;·&nbsp; Under review</p>
+        <a class="hero-scroll" href="#paper" aria-label="Scroll to paper information"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
+      </div>
+    </div>
+
+    <div class="slider" id="hero-slider" aria-roledescription="carousel" aria-label="Real-robot demonstrations">
+      <div class="slide is-active" data-label="Dynamic placement" data-caption="The robot arm follows the moving target board and places the red block on it.">
+        <video data-hero-preview muted playsinline preload="metadata" poster="assets/dynamic-placement-hero.webp" data-src="assets/dynamic-placement-hero.mp4" aria-label="The robot arm follows the moving target board and lowers a red block onto it."></video>
+        <img class="fallback-poster" src="assets/dynamic-placement-hero.webp" alt="">
+        <div class="slide-shade"></div>
+        <span class="video-error">Video playback requires AV1 support in your browser.</span>
+      </div>
+      <div class="slide" data-label="Block storage" data-caption="The right arm moves the tray and the left arm places three blocks. 28-second source-video excerpt.">
+        <video data-hero-preview muted playsinline preload="none" poster="assets/blocks-poster.webp" data-src="assets/blocks.mp4" aria-label="Two robot arms place three colored blocks in a tray."></video>
+        <img class="fallback-poster" src="assets/blocks-poster.webp" alt="">
+        <div class="slide-shade"></div>
+        <span class="video-error">Video playback requires AV1 support in your browser.</span>
+      </div>
+      <button class="slider-nav prev" type="button" aria-label="Previous video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button class="slider-nav next" type="button" aria-label="Next video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <div class="slide-meta" id="slide-meta"><div class="slider-dots" id="slider-dots" role="tablist" aria-label="Choose a demonstration"></div><p class="slide-caption" id="slide-caption"></p></div>
+    </div>
+  </div>
+</section>
+
+<main>
+<section class="section paper-head" id="paper" aria-label="Paper and navigation">
+  <div class="container is-max-desktop has-text-centered">
+    <div class="publication-authors"><span class="author-block">Anonymous authors</span></div>
+    <div class="link-blocks">
+      <a class="button link-button is-rounded" id="arxiv-link" data-arxiv-id="" hidden>arXiv</a>
+    </div>
+    <nav class="page-nav" aria-label="On this page">
+      <a href="#method">Method</a>
+      <a href="#realworld">Real-robot experiments</a>
+      <a href="#simulation">Simulation and latency</a>
+      <a href="#bibtex">Citation</a>
+    </nav>
+  </div>
+</section>
+
+<section class="section" id="abstract"><div class="container is-max-desktop">
+  <h2 class="section-title">Abstract</h2>
+  <div class="content abstract-text"><p>Vision-language-action policies and world-action models often wait for observation encoding to finish before generating actions. PipeKV starts the action expert with key–value (KV) caches from the previous planning cycle, then incorporates KV from the current observation as denoising proceeds. This overlaps encoding with action generation and preserves all denoising steps. We adapt the action expert on temporally paired observations so it can use both historical and current KV. Across π<sub>0.5</sub> and Fast-WAM, PipeKV reduces p95 model-call latency by 27.9% and 26.6%, respectively, while retaining near-baseline success on LIBERO and RoboTwin 2.0. In real-robot trials, PipeKV completed 25 of 30 placements on a moving target, compared with 18 of 30 for π<sub>0.5</sub>.</p></div>
+</div></section>
+
+<section class="section is-feature" id="method"><div class="container is-max-desktop">
+  <h2 class="section-title">Method</h2>
+  <h3 class="sub-title story-heading">Sequential inference delays action updates</h3>
+  <p class="section-lead">The target can move while the action expert waits for the current observation to be encoded.</p>
+  <figure class="fig method-figure" id="inference-timeline">
+    <div class="method-figure-card">
+      <div class="method-canvas">
+        <img src="assets/motivation.webp" width="2160" height="1077" alt="Sequential inference waits for complete current KV before action denoising. PipeKV starts with previous-cycle KV and overlaps observation encoding with denoising." loading="lazy">
+        <svg class="method-overlay" viewBox="0 0 1747 871" aria-hidden="true" hidden></svg>
+      </div>
+      <div class="timeline-controls" hidden>
+        <button class="button link-button is-rounded" id="timeline-play" type="button">Play timeline</button>
+        <div class="timeline-phases">
+          <p><strong>Sequential</strong> <span id="timeline-serial-phase">VLM runs, AE waits</span></p>
+          <p><strong>PipeKV</strong> <span id="timeline-pipekv-phase">VLM and AE run together</span></p>
+        </div>
+      </div>
+    </div>
+    <figcaption class="fig-caption has-text-centered"><span class="tag-label">Inference timeline.</span> In sequential inference, the action expert waits for every layer of current KV. With PipeKV, the action expert can start while the backbone encodes the current observation.</figcaption>
+  </figure>
+  <h3 class="sub-title story-heading">Progressive KV refresh</h3>
+  <figure class="fig method-figure" id="method-figure">
+    <div class="method-figure-card">
+      <div class="method-canvas">
+        <img src="assets/method.webp" width="2560" height="1440" alt="The vision-language backbone encodes the current observation while the action expert denoises. Layer-wise KV refresh progressively replaces previous-cycle KV with current KV.">
+        <svg class="method-overlay" viewBox="0 0 1672 940" aria-hidden="true" hidden></svg>
+      </div>
+      <div class="method-controls" hidden>
+        <button class="button link-button is-rounded" id="method-play" type="button">Play KV refresh</button>
+        <div class="method-counts">
+          <span><i class="kv-swatch kv-current" aria-hidden="true"></i><strong id="method-current-count">0</strong> current layers</span>
+          <span><i class="kv-swatch kv-history" aria-hidden="true"></i><strong id="method-history-count">18</strong> historical layers</span>
+        </div>
+      </div>
+    </div>
+    <figcaption class="fig-caption has-text-centered"><span class="tag-label">Layer-wise KV refresh.</span> In the main π<sub>0.5</sub> configuration, the first of ten denoising steps uses historical KV in all 18 layers. Each successive step uses current KV in two more layers. <a href="assets/method.webp">View the static diagram</a>.</figcaption>
+  </figure>
+  <div class="columns is-variable is-5 method-steps">
+    <div class="column"><h3>Reuse the previous cache</h3><p>The first call after an episode reset uses all-current KV. Later calls start with the preceding planning cycle’s cache.</p></div>
+    <div class="column"><h3>Wait for required layers</h3><p>Each step waits for the current KV specified by its fixed frontier, then runs all action-expert layers and one Euler update.</p></div>
+    <div class="column"><h3>Adapt to mixed KV</h3><p>Training pairs observations from the same episode and uses the sampled denoising time to select the refresh frontier.</p></div>
+  </div>
+</div></section>
+
+<section class="section" id="realworld"><div class="container is-max-desktop">
+  <h2 class="section-title">Real-robot experiments</h2>
+  <p class="section-lead">Each method was evaluated in 30 trials per task on an RTX 3090. Training used 200 block-storage demonstrations and 300 dynamic-placement demonstrations.</p>
+
+  <section class="robot-task" aria-labelledby="block-storage-demo">
+    <h3 class="sub-title story-heading" id="block-storage-demo">Block storage</h3>
+    <div class="task-overview">
+      <figure class="fig task-demo">
+        <video controls playsinline muted preload="none" src="assets/blocks.mp4"
+               poster="assets/blocks-poster.webp" aria-label="Block storage task demonstration"></video>
+      </figure>
+      <div class="task-copy">
+        <p>The right arm positions the tray. The left arm transfers three blocks into it one at a time.</p>
+        <h4>Success rate</h4>
+        <dl class="task-scores">
+          <div class="method-baseline">
+            <dt>π<sub>0.5</sub> baseline</dt>
+            <dd><strong>93.33%</strong><span>28 / 30</span></dd>
+          </div>
+          <div class="method-pipekv">
+            <dt>PipeKV</dt>
+            <dd><strong>90.00%</strong><span>27 / 30</span></dd>
+          </div>
+        </dl>
+        <p class="small-note">A trial succeeds when all three blocks finish in the tray.</p>
+      </div>
+    </div>
+    <div class="trial-set" id="block-storage-trials">
+      <h4 class="trial-set-title">Successful trial examples</h4>
+      <section class="video-library trial-row method-baseline" aria-label="π0.5 baseline examples">
+        <h5 class="method-label"><span>π<sub>0.5</sub> baseline</span></h5>
+        <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/block-storage/smoothed-01.mp4?v=2"
+                 poster="assets/block-storage/smoothed-01.jpg" aria-label="Trial 01"></video>
+          <figcaption class="fig-caption">Trial 01</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/block-storage/smoothed-02.mp4"
+                 poster="assets/block-storage/smoothed-02.jpg" aria-label="Trial 02"></video>
+          <figcaption class="fig-caption">Trial 02</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/block-storage/smoothed-03.mp4"
+                 poster="assets/block-storage/smoothed-03.jpg" aria-label="Trial 03"></video>
+          <figcaption class="fig-caption">Trial 03</figcaption>
+        </figure>
+        </div>
+      </section>
+      <section class="video-library trial-row method-pipekv" aria-label="PipeKV examples">
+        <h5 class="method-label"><span>PipeKV</span></h5>
+        <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/block-storage/smoothed-04.mp4"
+                 poster="assets/block-storage/smoothed-04.jpg" aria-label="Trial 04"></video>
+          <figcaption class="fig-caption">Trial 04</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/block-storage/smoothed-05.mp4"
+                 poster="assets/block-storage/smoothed-05.jpg" aria-label="Trial 05"></video>
+          <figcaption class="fig-caption">Trial 05</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/block-storage/smoothed-06.mp4"
+                 poster="assets/block-storage/smoothed-06.jpg" aria-label="Trial 06"></video>
+          <figcaption class="fig-caption">Trial 06</figcaption>
+        </figure>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="robot-task" aria-labelledby="baseline-examples">
+    <h3 class="sub-title story-heading" id="baseline-examples">Dynamic placement</h3>
+    <div class="task-overview">
+      <figure class="fig task-demo">
+        <video controls playsinline muted preload="none" src="assets/dynamic-placement-hero.mp4"
+               poster="assets/dynamic-placement-hero.webp" aria-label="Dynamic placement task demonstration"></video>
+      </figure>
+      <div class="task-copy">
+        <p>The board moves after pickup. The left arm adjusts to the board’s new position before placing the block.</p>
+        <h4>Success rate</h4>
+        <dl class="task-scores">
+          <div class="method-baseline">
+            <dt>π<sub>0.5</sub> baseline</dt>
+            <dd><strong>60.00%</strong><span>18 / 30</span></dd>
+          </div>
+          <div class="method-pipekv">
+            <dt>PipeKV</dt>
+            <dd><strong>83.33%</strong><span>25 / 30</span></dd>
+          </div>
+        </dl>
+        <p class="small-note">PipeKV completed seven more placements in 30 trials.</p>
+      </div>
+    </div>
+    <p class="placement-note">Selected recordings show where the block came to rest.</p>
+    <section class="trial-set" aria-labelledby="placement-set-1">
+      <h4 class="trial-set-title" id="placement-set-1">Set 1 of 2</h4>
+      <section class="video-library trial-row method-baseline" aria-label="π0.5 baseline examples">
+        <h5 class="method-label"><span>π<sub>0.5</sub> baseline</span></h5>
+        <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-01.mp4"
+                 poster="assets/dynamic-placement/success-01.webp" aria-label="Recording 01, right of center"></video>
+          <figcaption class="fig-caption"><span>Recording 01</span><strong>Right of center</strong></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/baseline/baseline-edge-01.mp4"
+                 poster="assets/baseline/baseline-edge-01-poster.webp" aria-label="Edge example 01, at the edge" data-video-codec="h264"></video>
+          <figcaption class="fig-caption"><span>Edge example 01</span><strong>At the edge</strong> <span class="video-status" role="status"></span></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/baseline/baseline-outside-02.mp4"
+                 poster="assets/baseline/baseline-outside-02-poster.webp" aria-label="Outside example 02, off the board" data-video-codec="h264"></video>
+          <figcaption class="fig-caption"><span>Outside example 02</span><strong>Off the board</strong> <span class="video-status" role="status"></span></figcaption>
+        </figure>
+        </div>
+      </section>
+      <section class="video-library trial-row method-pipekv" aria-label="PipeKV examples">
+        <h5 class="method-label"><span>PipeKV</span></h5>
+        <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-06.mp4"
+                 poster="assets/dynamic-placement/success-06.webp" aria-label="Recording 06, center"></video>
+          <figcaption class="fig-caption"><span>Recording 06</span><strong>Center</strong></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-09.mp4"
+                 poster="assets/dynamic-placement/success-09.webp" aria-label="Recording 09, center"></video>
+          <figcaption class="fig-caption"><span>Recording 09</span><strong>Center</strong></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-10.mp4"
+                 poster="assets/dynamic-placement/success-10.webp" aria-label="Recording 10, center"></video>
+          <figcaption class="fig-caption"><span>Recording 10</span><strong>Center</strong></figcaption>
+        </figure>
+        </div>
+      </section>
+    </section>
+    <section class="trial-set" aria-labelledby="placement-set-2">
+      <h4 class="trial-set-title" id="placement-set-2">Set 2 of 2</h4>
+      <section class="video-library trial-row method-baseline" aria-label="π0.5 baseline examples">
+        <h5 class="method-label"><span>π<sub>0.5</sub> baseline</span></h5>
+        <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-02.mp4"
+                 poster="assets/dynamic-placement/success-02.webp" aria-label="Recording 02, above center"></video>
+          <figcaption class="fig-caption"><span>Recording 02</span><strong>Above center</strong></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/baseline/baseline-edge-02.mp4"
+                 poster="assets/baseline/baseline-edge-02-poster.webp" aria-label="Edge example 02, at the edge" data-video-codec="h264"></video>
+          <figcaption class="fig-caption"><span>Edge example 02</span><strong>At the edge</strong> <span class="video-status" role="status"></span></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-15.mp4"
+                 poster="assets/dynamic-placement/success-15.webp" aria-label="Recording 15, center"></video>
+          <figcaption class="fig-caption"><span>Recording 15</span><strong>Center</strong></figcaption>
+        </figure>
+        </div>
+      </section>
+      <section class="video-library trial-row method-pipekv" aria-label="PipeKV examples">
+        <h5 class="method-label"><span>PipeKV</span></h5>
+        <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-11.mp4"
+                 poster="assets/dynamic-placement/success-11.webp" aria-label="Recording 11, center"></video>
+          <figcaption class="fig-caption"><span>Recording 11</span><strong>Center</strong></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-12.mp4"
+                 poster="assets/dynamic-placement/success-12.webp" aria-label="Recording 12, center"></video>
+          <figcaption class="fig-caption"><span>Recording 12</span><strong>Center</strong></figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video class="lazy-video" controls playsinline muted loop preload="none" src="assets/dynamic-placement/success-22.mp4"
+                 poster="assets/dynamic-placement/success-22.webp" aria-label="Recording 22, center"></video>
+          <figcaption class="fig-caption"><span>Recording 22</span><strong>Center</strong></figcaption>
+        </figure>
+        </div>
+      </section>
+    </section>
+  </section>
+</div></section>
+
+<section class="section is-feature" id="simulation"><div class="container is-max-desktop">
+  <h2 class="section-title">Simulation and inference efficiency</h2>
+  <p class="section-lead">PipeKV generates 50 actions per inference call with ten complete denoising steps. On LIBERO, the policy executes the first ten actions before replanning.</p>
+
+  <div class="columns is-variable is-5 chart-row" id="animated-results">
+    <div class="column is-half">
+      <figure class="fig chart" data-result-animation="latency">
+        <div class="result-canvas">
+          <img src="assets/runtime.svg" alt="P95 model-call latency for pi zero point five and Fast-WAM, comparing sequential inference with PipeKV." loading="lazy">
+        </div>
+        <figcaption class="fig-caption"><span class="tag-label">p95 model-call latency.</span> π<sub>0.5</sub> goes from 176.83 to 127.49 ms on two RTX 3090s. Fast-WAM goes from 163.38 ms for single-GPU sequential inference to 119.91 ms for dual-GPU PipeKV.</figcaption>
+      </figure>
+    </div>
+    <div class="column is-half">
+      <figure class="fig chart" data-result-animation="robustness">
+        <div class="result-canvas">
+          <img src="assets/libero-plus.png" width="1000" height="915" alt="LIBERO-Plus paired success rates for seven perturbation types. PipeKV achieves 81.67 percent overall and all-current pi zero point five achieves 86.09 percent." loading="lazy">
+        </div>
+        <figcaption class="fig-caption"><span class="tag-label">Robustness under perturbations.</span> Over 10,010 valid paired LIBERO-Plus episodes, PipeKV reaches 81.67% versus 86.09% for all-current KV. The largest gap is under camera viewpoint changes, at 57.66% versus 69.48%.</figcaption>
+      </figure>
+    </div>
+  </div>
+  <p class="small-note">The π<sub>0.5</sub> timing comparison holds weights, the KV schedule, and the number of denoising steps fixed. It uses 200 adjacent observation pairs from 80 episodes, BF16, batch size 1, and CUDA Graphs. Model-call latency includes KV transfer and synchronization. Independently timing encoding and one denoising step gives a combined reference of 124.71 ms, 2.78 ms below the measured ten-step PipeKV latency.</p>
+
+  <h3 class="sub-title">Task success</h3>
+  <div class="table-container"><table class="table rw-table"><caption>Overall task success in simulation.</caption><thead><tr><th scope="col">Benchmark</th><th scope="col">Model</th><th scope="col">PipeKV</th><th scope="col">Reference</th></tr></thead><tbody><tr><td>LIBERO</td><td>π<sub>0.5</sub></td><td>96.45%</td><td>97.00% (all-current)</td></tr><tr><td>RoboTwin 2.0</td><td>Fast-WAM</td><td>91.06%</td><td>91.80% (Fast-WAM)</td></tr></tbody></table></div>
+  <p class="small-note">Across 2,000 LIBERO episodes, PipeKV scores 95.6% on Spatial, 97.4% on Object, 97.2% on Goal, and 95.6% on Long. Under the Fast-WAM RoboTwin 2.0 protocol, it scores 91.52% on Clean and 90.60% on Random.</p>
+
+  <details class="simulation-demos">
+    <summary>Simulation recordings</summary>
+    <section class="video-library" aria-labelledby="robotwin-videos-heading">
+      <h4 id="robotwin-videos-heading">RoboTwin 2.0 · Fast-WAM + PipeKV</h4>
+      <p class="small-note">Successful rollouts replayed from the Random evaluation.</p>
+      <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video controls playsinline muted preload="none" src="assets/simulation/robotwin-dual-bottles.mp4" poster="assets/simulation/robotwin-dual-bottles.webp" aria-label="RoboTwin 2.0, pick up two bottles"></video>
+          <figcaption class="fig-caption">Pick up two bottles</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video controls playsinline muted preload="none" src="assets/simulation/robotwin-handover-mic.mp4" poster="assets/simulation/robotwin-handover-mic.webp" aria-label="RoboTwin 2.0, hand over a microphone"></video>
+          <figcaption class="fig-caption">Hand over a microphone</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="video-library" aria-labelledby="libero-videos-heading">
+      <h4 id="libero-videos-heading">LIBERO · π<sub>0.5</sub> baseline</h4>
+      <p class="small-note">One successful baseline rollout from each LIBERO suite.</p>
+      <div class="rollout-grid">
+        <figure class="fig sim-card">
+          <video controls playsinline muted preload="none" src="assets/simulation/libero-spatial.mp4" poster="assets/simulation/libero-spatial.webp" aria-label="LIBERO Spatial baseline rollout"></video>
+          <figcaption class="fig-caption">Spatial</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video controls playsinline muted preload="none" src="assets/simulation/libero-object.mp4" poster="assets/simulation/libero-object.webp" aria-label="LIBERO Object baseline rollout"></video>
+          <figcaption class="fig-caption">Object</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video controls playsinline muted preload="none" src="assets/simulation/libero-goal.mp4" poster="assets/simulation/libero-goal.webp" aria-label="LIBERO Goal baseline rollout"></video>
+          <figcaption class="fig-caption">Goal</figcaption>
+        </figure>
+        <figure class="fig sim-card">
+          <video controls playsinline muted preload="none" src="assets/simulation/libero-long.mp4" poster="assets/simulation/libero-long.webp" aria-label="LIBERO Long baseline rollout"></video>
+          <figcaption class="fig-caption">Long</figcaption>
+        </figure>
+      </div>
+    </section>
+  </details>
+
+  <h3 class="sub-title" id="ablation">KV conditioning ablation</h3>
+  <div class="table-container">
+    <table class="table rw-table">
+      <caption>Task success and p95 inference latency across five KV strategies on LIBERO.</caption>
+      <thead><tr><th scope="col">Configuration</th><th scope="col">Success</th><th scope="col">p95 latency</th></tr></thead>
+      <tbody>
+        <tr><td>All-current KV</td><td>97.00%</td><td>176.84 ms</td></tr>
+        <tr><td>V-AEFusion (full-cache switch)</td><td>93.75%</td><td>149.79 ms</td></tr>
+        <tr><td>Layer-wise without history</td><td>91.30%</td><td>127.41 ms</td></tr>
+        <tr><td>Decayed historical KV</td><td>96.20%</td><td>127.71 ms</td></tr>
+        <tr><td><strong>PipeKV</strong></td><td><strong>96.45%</strong></td><td><strong>127.90 ms</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small-note">PipeKV and full-cache switching both use 50% current KV on average. PipeKV scores 2.70 percentage points higher on LIBERO. Success rates come from independently adapted models with equal training budgets, and the latency runs use a shared π<sub>0.5</sub> PipeKV checkpoint.</p>
+
+  <h3 class="sub-title" id="temporal-kv">Temporal similarity of historical KV</h3>
+  <div class="columns is-variable is-5 chart-row">
+    <div class="column"><p class="section-lead">External-camera observations ten frames apart retain high visual KV similarity. At layers 1, 9, and 18, the mean key similarities are 0.958, 0.933, and 0.896. The corresponding value similarities are 0.919, 0.859, and 0.886.</p></div>
+    <div class="column">
+      <figure class="fig chart" data-result-animation="similarity">
+        <div class="result-canvas">
+          <img src="assets/temporal-kv.webp" width="1100" height="671" alt="Distributions of cosine similarity for visual keys and values ten frames apart at layers 1, 9, and 18." loading="lazy">
+        </div>
+        <figcaption class="fig-caption">The plot summarizes 176 matched observation pairs from 71 archived LIBERO episodes. Each point represents one episode mean.</figcaption>
+      </figure>
+    </div>
+  </div>
+</div></section>
+
+<section class="section" id="bibtex"><div class="container is-max-desktop"><h2 class="section-title">BibTeX</h2><p class="section-lead">Draft citation for the manuscript under review.</p><div class="citation-box"><button class="copy-btn" id="copy-bib" type="button">Copy</button><pre id="bib-text">@misc{pipekv,
+  author = {Anonymous authors},
+  title = {PipeKV: Low-Latency Inference for Flow-Matching
+           Robot Policies via Progressive KV Refresh},
+  note = {Manuscript under review}
+}</pre><span class="sr-only" id="copy-status" aria-live="polite"></span></div></div></section>
+</main>
+
+<footer class="footer"><div class="container is-max-desktop has-text-centered"><p>Page design and interactions adapted from <a href="https://sangminkim-99.github.io/reactive-grasp-whole-hand/">Real-Time Force Regulation for Whole-Hand Dexterous Grasping</a> by Sang Min Kim and colleagues. The layout and script were modified for PipeKV and are shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license">CC BY-SA 4.0</a>. The reference page was inspired by the <a href="https://nerfies.github.io">Nerfies</a> template.</p></div></footer>
+<script src="script.js?v=7"></script>
+<script src="figure-animation.js?v=5"></script>
+</body>
+</html>
